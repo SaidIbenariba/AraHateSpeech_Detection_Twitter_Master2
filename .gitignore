@@ -1,3 +1,7 @@
 arHateDetector/ 
 .npm/_logs
 *.pdf 
+results*/
+reports/
+models/ 
+src/
