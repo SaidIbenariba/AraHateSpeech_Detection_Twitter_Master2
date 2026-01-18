@@ -1,7 +1,50 @@
-arHateDetector/ 
-.npm/_logs
-*.pdf 
-results*/
-reports/
-models/ 
-src/
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+.npm
+# Environments
+.venv/
+venv/
+env/
+conda-env/
+
+# Mac OS files
+.DS_Store
+
+# IDEs
+.vscode/
+.idea/
+
+# Large Datasets (Ignoring raw data files to save space)
+arHateDetector/
+arHateDetector/Datasets/*.csv
+arHateDetector/Datasets/*.xlsx
+datasets/*.csv
+datasets/*.xlsx
+datasets/*.arff
+
+# ML Models & Checkpoints (IMPORTANT: Ignoring heavy training outputs)
+**/results/
+**/results_*/
+**/checkpoint-*/
+**/output_dir/
+*.pth
+*.pt
+*.safetensors
+*.bin
+
+# Exception: Keep production models in the Flask folder (if you want to push them)
+!Hate-Tweet-Flask/models/*.joblib
+!Hate-Tweet-Flask/models/*.keras
+!Hate-Tweet-Flask/models/*.pkl
+!Hate-Tweet-Flask/models/arabert_twitter/config.json
+!Hate-Tweet-Flask/models/morrbert_darija/config.json
+
+# Notebook visualization outputs
+notebooks/figure*.png
+notebooks/model_architecture.png
+
+# Flask specific
+instance/
+.webassets-cache

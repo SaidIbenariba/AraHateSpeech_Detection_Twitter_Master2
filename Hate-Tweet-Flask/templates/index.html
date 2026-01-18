@@ -3,53 +3,319 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>نظام كشف خطاب الكراهية في التغريدات</title>
+    <title>كاشف خطاب الكراهية | Arabic Hate Speech Detector</title>
 
+    <!-- CSS Dependencies -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap"
       rel="stylesheet"
-      href="{{ url_for('static', filename='style.css') }}"
     />
+
+    <style>
+      body {
+        font-family: "Cairo", sans-serif;
+      }
+      .chart-container {
+        position: relative;
+        height: 250px;
+        width: 100%;
+      }
+      /* أنيميشن بسيط لظهور النتائج */
+      .fade-in {
+        animation: fadeIn 0.5s ease-in;
+      }
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+    </style>
   </head>
 
-  <body>
-    <div class="container">
-      <h1>نظام كشف خطاب الكراهية في التغريدات</h1>
-
-      <form id="predict-form" method="GET" action="/">
-        <textarea name="tweet" placeholder="اكتب تغريدتك هنا...">
-{{ text }}</textarea
-        >
-
-        <button id="btn" type="submit">تحليل</button>
-      </form>
-
-      <!-- ✅ Spinner (hidden by default) -->
-      <div id="loading" class="loading hidden" aria-live="polite">
-        <div class="spinner"></div>
-        <p>جارٍ التحليل...</p>
+  <body class="bg-slate-50 min-h-screen">
+    <!-- شاشة التحميل (متطلب UI-3.2) -->
+    <div
+      id="loading"
+      class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center"
+    >
+      <div
+        class="bg-white p-8 rounded-3xl shadow-2xl text-center max-w-sm mx-4"
+      >
+        <div
+          class="inline-block animate-spin rounded-full h-12 w-12 border-4 border-blue-600 border-t-transparent mb-4"
+        ></div>
+        <p class="text-blue-900 font-bold text-lg">جاري تحليل النص...</p>
+        <p class="text-slate-500 text-sm mt-2">
+          نستخدم نماذج AraBERT و CNN و LinearSVC لاستخراج أدق نتيجة ممكنة.
+        </p>
       </div>
-
-      <!-- ✅ Error -->
-      <!-- {% if error %}
-      <div class="result error">{{ error }}</div>
-      {% endif %} -->
-
-      <!-- ✅ Prediction result -->
-      {% if prediction %}
-      <!-- <div class="result {{ 'hate' if prediction == 'Hate Speech' else 'normal' }}"> -->
-      <div>النتيجة: <strong>{{ prediction }}</strong></div>
-      {% endif %}
-
-      <!-- ✅ Optional cleaned text display -->
-      {% if cleaned_text %}
-      <details class="details">
-        <summary>عرض النص بعد التنظيف (اختياري)</summary>
-        <div class="cleaned-box">{{ cleaned_text }}</div>
-      </details>
-      {% endif %}
     </div>
 
-    <!-- JS لازم يكون آخر الصفحة -->
+    <!-- Header -->
+    <nav class="bg-blue-800 text-white p-4 shadow-lg">
+      <div class="container mx-auto flex justify-between items-center">
+        <div class="flex items-center gap-3">
+          <div class="bg-white p-2 rounded-lg">
+            <svg
+              class="w-6 h-6 text-blue-800"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
+              ></path>
+            </svg>
+          </div>
+          <h1 class="text-xl font-bold uppercase tracking-wide">
+            نظام كشف خطاب الكراهية
+          </h1>
+        </div>
+        <span
+          class="text-xs bg-blue-700 px-3 py-1 rounded-full border border-blue-400"
+          >Research Phase v1.0</span
+        >
+      </div>
+    </nav>
+
+    <main class="container mx-auto py-10 px-4">
+      <div class="max-w-5xl mx-auto">
+        <!-- Input Card -->
+        <div
+          class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-8"
+        >
+          <form id="predict-form" method="POST" action="/">
+            <div class="flex justify-between items-center mb-3">
+              <label
+                class="block text-slate-700 font-bold flex items-center gap-2"
+              >
+                <span>أدخل نص التغريدة للتحليل:</span>
+              </label>
+              <!-- عداد الحروف (متطلب FR-3.2) -->
+              <span
+                id="charCount"
+                class="text-xs font-mono text-slate-400 bg-slate-100 px-2 py-1 rounded"
+                >0 / 280</span
+              >
+            </div>
+
+            <textarea
+              name="tweet"
+              id="tweetInput"
+              rows="4"
+              class="w-full border border-slate-200 rounded-xl p-4 focus:ring-4 focus:ring-blue-100 focus:border-blue-500 outline-none transition-all text-lg"
+              placeholder="اكتب التغريدة هنا... (3 كلمات على الأقل)"
+              required
+            >
+{{ original_text if original_text else '' }}</textarea
+            >
+
+            <div class="flex items-center gap-4 mt-4">
+              <button
+                type="submit"
+                id="btn"
+                class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-10 rounded-xl shadow-blue-200 shadow-lg transition-all active:scale-95 flex items-center justify-center min-w-[160px]"
+              >
+                تحليل النص
+              </button>
+              <a
+                href="/"
+                class="text-slate-400 hover:text-slate-600 text-sm underline"
+                >إعادة ضبط</a
+              >
+            </div>
+          </form>
+        </div>
+
+        {% if results %}
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 fade-in">
+          <!-- النتيجة النهائية (Ensemble) -->
+          <div class="lg:col-span-4 space-y-6">
+            <div
+              class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 text-center h-full flex flex-col justify-center"
+            >
+              <h2
+                class="text-slate-500 text-sm font-bold mb-6 uppercase tracking-widest"
+              >
+                النتيجة النهائية (Ensemble)
+              </h2>
+
+              <div
+                class="inline-flex items-center justify-center p-8 rounded-full mb-4 mx-auto {% if results.ensemble == 'Hate' %}bg-red-50 text-red-600{% else %}bg-green-50 text-green-600{% endif %}"
+              >
+                <span class="text-5xl font-black italic">
+                  {{ 'كراهية' if results.ensemble == 'Hate' else 'عادي' }}
+                </span>
+              </div>
+
+              <p class="text-slate-400 text-xs leading-relaxed mt-4">
+                تم استخراج هذه النتيجة بناءً على نظام التصويت الجماعي لثلاثة
+                نماذج ذكاء اصطناعي مختلفة.
+              </p>
+            </div>
+          </div>
+
+          <!-- Visualization & Details -->
+          <div class="lg:col-span-8 space-y-8">
+            <!-- Chart Section -->
+            <div
+              class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6"
+            >
+              <h2
+                class="text-lg font-bold mb-6 text-slate-800 flex items-center gap-2"
+              >
+                <span class="w-2 h-6 bg-blue-600 rounded-full"></span>
+                مستوى الثقة لكل نموذج
+              </h2>
+              <div class="chart-container">
+                <canvas
+                  id="modelChart"
+                  data-bert="{{ results.bert.conf | default(0) }}"
+                  data-mocc="{{results.mocc.conf |default(0)}}"
+                  data-svc="{{ results.svc.conf | default(0) }}"
+                  data-cnn="{{ results.cnn.conf | default(0) }}"
+                >
+                </canvas>
+              </div>
+            </div>
+
+            <!-- Preprocessing Pipeline (متطلب FR-5.5) -->
+            <div
+              class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6"
+            >
+              <h2
+                class="text-lg font-bold mb-6 text-slate-800 flex items-center gap-2"
+              >
+                <span class="w-2 h-6 bg-emerald-500 rounded-full"></span>
+                مراحل معالجة البيانات
+              </h2>
+              <div
+                class="relative border-r-2 border-slate-100 pr-6 space-y-8 mr-2"
+              >
+                {% for step in results.steps %}
+                <div class="relative">
+                  <div
+                    class="absolute -right-[33px] top-1 w-4 h-4 rounded-full border-4 border-white bg-blue-500 shadow-sm"
+                  ></div>
+                  <div class="flex flex-col">
+                    <span class="text-xs font-bold text-blue-600 uppercase"
+                      >{{ step.name }}</span
+                    >
+                    <p
+                      class="text-slate-600 bg-slate-50 p-3 rounded-lg mt-2 text-sm font-mono leading-relaxed"
+                    >
+                      {{ step.text }}
+                    </p>
+                  </div>
+                </div>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </main>
+
+    <footer class="py-10 text-center text-slate-400 text-xs">
+      &copy; 2026 مشروع بحثي - الكشف الآلي عن خطاب الكراهية في اللغة العربية
+    </footer>
+
+    <!-- ملف الجافا سكريبت الخاص بالمنطق (عداد الحروف، التحقق، التحميل) -->
     <script src="{{ url_for('static', filename='script.js') }}"></script>
+
+    {% if results %}
+    <script>
+      {
+        const chartElement = document.getElementById("modelChart");
+        if (chartElement) {
+          const ctx = chartElement.getContext("2d");
+          const bertValue = parseFloat(chartElement.dataset.bert) || 0;
+          const moccValue = parseFloat(chartElement.dataset.mocc) || 0;
+          const svcValue = parseFloat(chartElement.dataset.svc) || 0;
+          const cnnValue = parseFloat(chartElement.dataset.cnn) || 0;
+
+          new Chart(ctx, {
+            type: "bar",
+            data: {
+              labels: ["AraBERT", "MorrBERT", "LinearSVC", "CNN"],
+              datasets: [
+                {
+                  label: "نسبة اليقين",
+                  data: [bertValue, moccValue, svcValue, cnnValue],
+                  backgroundColor: [
+                    "rgba(30, 64, 175, 0.8)",
+                    "rgba(16, 185, 129, 0.8)", // لون أخضر للمغربي
+                    "rgba(59, 130, 246, 0.8)",
+                    "rgba(96, 165, 250, 0.8)",
+                  ],
+                  borderColor: ["#1e40af", "#10b981", "#3b82f6", "#60a5fa"],
+                  borderWidth: 1,
+                  borderRadius: 8,
+                  barThickness: 25,
+                },
+              ],
+            },
+            options: {
+              indexAxis: "y",
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: {
+                  beginAtZero: true,
+                  max: 1,
+                  ticks: { callback: (v) => v * 100 + "%" },
+                },
+                y: { ticks: { font: { family: "Cairo", weight: "bold" } } },
+              },
+            },
+          });
+        }
+      }
+    </script>
+    {% endif %}
+    <div class="mt-12 bg-blue-50 p-6 rounded-2xl border border-blue-100">
+      <h3 class="text-blue-800 font-bold mb-4 flex items-center gap-2">
+        <svg
+          class="w-5 h-5"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+          ></path>
+        </svg>
+        Ensemble Learning
+      </h3>
+      <div
+        class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm leading-relaxed text-blue-700"
+      >
+        <p>
+          <strong>منهجية التحليل:</strong> يعتمد النظام على تقنية التصويت الناعم
+          (Soft Voting Ensemble) التي تجمع بين دقة النماذج التحويلية
+          (Transformers) وسرعة النماذج الإحصائية التقليدية.
+        </p>
+        <p>
+          <strong>الذكاء اللغوي:</strong> تم دمج نموذج متخصص في الدارجة المغربية
+          لتقليل نسبة الخطأ في النصوص المحلية التي قد تفشل النماذج العامة في
+          فهمها.
+        </p>
+      </div>
+    </div>
   </body>
 </html>
