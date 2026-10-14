@@ -146,4 +146,9 @@ Where this can go, roughly in order of payoff:
 
 ## References
 
+- Khezzar, R., et al. (2023). *arHateDetector: detection of hate speech from standard and dialectal Arabic Tweets.*
+- Moussaoui & El Younoussi (2023). *otmangi/MorrBERT.*
+- Ibrahimi & Mourhir (2023). *Moroccan Darija Offensive Language Detection Dataset.*
+
+
 Papers used for the project are in [`articles/`](articles/) (arHateDetector, MSTD Moroccan sentiment dataset, WANLP 2021, and others). Project plan: `Project Plan_ Arabic Hate Speech Detection.pdf`.
